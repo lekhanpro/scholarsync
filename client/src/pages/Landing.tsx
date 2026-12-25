@@ -10,7 +10,6 @@ import {
   MessageSquare,
   Brain,
   CheckCircle2,
-  Github,
   Code2,
   Database,
   Cpu,
@@ -20,7 +19,8 @@ import {
   ExternalLink,
   Heart,
 } from "lucide-react";
-import { useRef } from "react";
+import { useRef, type JSX } from "react";
+import GithubIcon from "../components/GithubIcon";
 
 /* ------------------------------------------------------------------ */
 /*  Data                                                               */
@@ -72,7 +72,7 @@ const features: Feature[] = [
     icon: Zap,
     title: "Streaming Responses",
     description:
-      "Answers stream token-by-token using Groq’s LLaMA 3.3 70B for fast, smooth interaction.",
+      "Answers stream token-by-token using Groq’s inference API for fast, smooth interaction.",
     gradient: "from-amber-500 to-orange-500",
   },
 ];
@@ -105,13 +105,13 @@ const steps: Step[] = [
 ];
 
 const techStack: TechItem[] = [
-  { name: "React 18", category: "Frontend", description: "Component-based UI" },
+  { name: "React 19", category: "Frontend", description: "Component-based UI" },
   { name: "TypeScript", category: "Language", description: "Type-safe codebase" },
   { name: "Tailwind CSS", category: "Styling", description: "Utility-first CSS" },
   { name: "Framer Motion", category: "Animation", description: "Smooth transitions" },
   { name: "Node.js", category: "Runtime", description: "Server runtime" },
   { name: "Express", category: "Backend", description: "API framework" },
-  { name: "Groq", category: "AI / LLM", description: "LLaMA 3.3 70B inference" },
+  { name: "Groq", category: "AI / LLM", description: "Fast LLM inference" },
   { name: "Supabase", category: "Database", description: "pgvector + Auth" },
   { name: "HuggingFace", category: "Embeddings", description: "all-MiniLM-L6-v2" },
   { name: "LangChain", category: "Processing", description: "Text splitting" },
@@ -357,7 +357,7 @@ export default function Landing(): JSX.Element {
             >
               <Sparkles className="w-4 h-4 text-violet-400" aria-hidden="true" />
               <span className="text-sm text-white/60">
-                Powered by Groq LLaMA 3.3 70B
+                Powered by Groq
               </span>
             </motion.div>
 
@@ -567,7 +567,7 @@ export default function Landing(): JSX.Element {
                 </div>
                 <h3 className="text-lg font-bold text-white">Ingest</h3>
                 <p className="text-xs text-white/40 leading-relaxed max-w-[200px]">
-                  PDFs are parsed with pdf-parse and split into overlapping
+                  PDFs are parsed with PDF.js and split into overlapping
                   chunks via LangChain.
                 </p>
               </div>
@@ -606,7 +606,7 @@ export default function Landing(): JSX.Element {
                 <h3 className="text-lg font-bold text-white">Retrieve and Answer</h3>
                 <p className="text-xs text-white/40 leading-relaxed max-w-[200px]">
                   Queries are embedded, matched against your docs, and answered
-                  by Groq LLaMA 3.3 70B with citations.
+                  by a Groq-hosted model with citations.
                 </p>
               </div>
             </div>
@@ -688,7 +688,7 @@ export default function Landing(): JSX.Element {
                     rel="noopener noreferrer"
                     className="flex items-center gap-1.5 hover:text-white/70 transition-colors focus:outline-none focus:text-white/70"
                   >
-                    <Github className="w-4 h-4" aria-hidden="true" />
+                    <GithubIcon className="w-4 h-4" />
                     GitHub
                   </a>
                 </li>

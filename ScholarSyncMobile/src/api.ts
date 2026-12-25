@@ -27,17 +27,23 @@ export interface ChatMessage {
   sources?: SourceItem[];
 }
 
-async function authHeader() {
+async function request(path: string, init: RequestInit = {}): Promise<Response> {
   const { data } = await supabase.auth.getSession();
-  const token = data.session?.access_token;
-  return token ? { Authorization: `Bearer ${token}` } : {};
+  const headers = new Headers(init.headers);
+  if (data.session) {
+    headers.set('Authorization', `Bearer ${data.session.access_token}`);
+  }
+
+  const response = await fetch(`${API_BASE_URL}${path}`, { ...init, headers });
+  if (!response.ok) {
+    const body = await response.json().catch(() => null);
+    throw new Error(body?.error || `The server could not complete the request (${response.status})`);
+  }
+  return response;
 }
 
 export async function fetchDocuments(): Promise<DocumentItem[]> {
-  const response = await fetch(`${API_BASE_URL}/documents`, {
-    headers: { ...(await authHeader()) },
-  });
-  const data = await response.json();
+  const data = await (await request('/documents')).json();
   return data.documents || [];
 }
 
@@ -49,28 +55,18 @@ export async function uploadPdf(file: DocumentPickerResponse) {
     type: file.type || 'application/pdf',
   } as any);
 
-  const response = await fetch(`${API_BASE_URL}/upload`, {
-    method: 'POST',
-    headers: { ...(await authHeader()) },
-    body: formData,
-  });
-  if (!response.ok) throw new Error('Upload failed');
-  return response.json();
+  return (await request('/upload', { method: 'POST', body: formData })).json();
 }
 
 export async function deleteDocument(id: string) {
-  await fetch(`${API_BASE_URL}/documents/${id}`, {
-    method: 'DELETE',
-    headers: { ...(await authHeader()) },
-  });
+  await request(`/documents/${id}`, { method: 'DELETE' });
 }
 
 export async function chatQuery(query: string, documentIds?: string[]): Promise<ChatResponse> {
-  const response = await fetch(`${API_BASE_URL}/chat`, {
+  const response = await request('/chat', {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json', ...(await authHeader()) },
+    headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ query, documentIds }),
   });
-  if (!response.ok) throw new Error('Chat failed');
   return response.json();
 }

@@ -1,4 +1,4 @@
-import { RecursiveCharacterTextSplitter } from "langchain/text_splitter";
+import { RecursiveCharacterTextSplitter } from "@langchain/textsplitters";
 import type { PageContent } from "./pdfService.js";
 
 const CHUNK_SIZE = parseInt(process.env.RAG_CHUNK_SIZE || "1100", 10);

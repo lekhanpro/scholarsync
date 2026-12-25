@@ -1,13 +1,17 @@
 {
   "buildCommand": "cd client && npm run build",
   "outputDirectory": "client/dist",
-  "installCommand": "npm install --legacy-peer-deps && cd client && npm install && cd ../server && npm install --legacy-peer-deps",
+  "installCommand": "npm ci && cd client && npm ci && cd ../server && npm ci",
   "framework": "vite",
   "functions": {
-    "api/upload.ts": { "maxDuration": 60 },
+    "api/upload.ts": {
+      "maxDuration": 60,
+      "includeFiles": "server/node_modules/{pdfjs-dist/{cmaps,standard_fonts,wasm},tesseract.js-core}/**"
+    },
     "api/chat-stream.ts": { "maxDuration": 60 }
   },
   "rewrites": [
+    { "source": "/api/chat/stream", "destination": "/api/chat-stream" },
     { "source": "/api/(.*)", "destination": "/api/$1" },
     { "source": "/(.*)", "destination": "/index.html" }
   ]
