@@ -1,9 +1,9 @@
 services:
   - type: web
     name: scholarsync-web
-    env: node
+    runtime: node
     plan: free
-    buildCommand: npm install --legacy-peer-deps --include=dev && cd client && npm install --legacy-peer-deps --include=dev && cd ../server && npm install --legacy-peer-deps --include=dev && cd .. && npm run build
+    buildCommand: npm ci --include=dev && cd client && npm ci --include=dev && cd ../server && npm ci --include=dev && cd .. && npm run build
     startCommand: npm run start
     healthCheckPath: /api/health
     autoDeploy: true
@@ -17,7 +17,7 @@ services:
       - key: GROQ_API_KEY
         sync: false
       - key: GROQ_MODEL
-        value: llama-3.3-70b-versatile
+        value: openai/gpt-oss-120b
       - key: GROQ_TEMPERATURE
         value: "0.3"
       - key: GROQ_MAX_TOKENS

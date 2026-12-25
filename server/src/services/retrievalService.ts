@@ -26,7 +26,7 @@ const MIN_RESULTS_BEFORE_FALLBACK = parseInt(
 );
 
 export interface ConversationMessage {
-  role: string;
+  role: "user" | "assistant";
   content: string;
 }
 
@@ -244,11 +244,11 @@ async function rewriteRetrievalQuery(
   conversationHistory: ConversationMessage[]
 ): Promise<{ standaloneQuery?: string; expansions: string[] }> {
   try {
-    const recentHistory = conversationHistory.slice(-6);
     const completion = await groq.chat.completions.create({
       model: GROQ_MODEL,
       temperature: 0,
-      max_tokens: 180,
+      // Reasoning models spend part of this budget before writing the JSON.
+      max_tokens: 1024,
       messages: [
         {
           role: "system",
@@ -258,7 +258,7 @@ async function rewriteRetrievalQuery(
         {
           role: "user",
           content: JSON.stringify({
-            conversation: recentHistory,
+            conversation: conversationHistory,
             question: query,
           }),
         },
@@ -272,13 +272,16 @@ async function rewriteRetrievalQuery(
     }
 
     const parsed = JSON.parse(match[0]) as {
-      standaloneQuery?: string;
-      expansions?: string[];
+      standaloneQuery?: unknown;
+      expansions?: unknown;
     };
 
     return {
-      standaloneQuery: parsed.standaloneQuery?.trim() || query,
-      expansions: dedupeQueries(parsed.expansions || []).slice(0, 2),
+      standaloneQuery:
+        (typeof parsed.standaloneQuery === "string" && parsed.standaloneQuery.trim()) || query,
+      expansions: Array.isArray(parsed.expansions)
+        ? dedupeQueries(parsed.expansions.filter((item) => typeof item === "string")).slice(0, 2)
+        : [],
     };
   } catch (error: any) {
     console.warn(`[RAG] Query rewrite fallback: ${error.message}`);
@@ -565,7 +568,7 @@ function buildSourcesFromSeeds(
       Math.min(MAX_SOURCE_CHARS, remainingChars)
     );
     const content = expandedContent.trim();
-    if (content.length < 120) continue;
+    if (!content) continue;
 
     sources.push({
       sourceId,

@@ -1,25 +1,22 @@
 import { Request, Response, NextFunction } from "express";
+import { toPublicError } from "../lib/httpError.js";
 
 export function errorHandler(
   err: Error,
-  _req: Request,
+  req: Request,
   res: Response,
-  _next: NextFunction
+  next: NextFunction
 ): void {
-  console.error(`[Error] ${err.message}`);
+  const { status, message } = toPublicError(err);
+  if (status >= 500) console.error(`[Error] ${req.method} ${req.path}: ${err.message}`);
 
-  if (err.message.includes("Only PDF files")) {
-    res.status(400).json({ error: err.message });
+  if (res.headersSent) {
+    next(err);
     return;
   }
 
-  if (err.message.includes("File too large")) {
-    res.status(400).json({ error: "File size must be under 50MB" });
-    return;
-  }
-
-  res.status(500).json({
-    error: "Internal server error",
-    details: process.env.NODE_ENV === "development" ? err.message : undefined,
+  res.status(status).json({
+    error: message,
+    details: status >= 500 && process.env.NODE_ENV === "development" ? err.message : undefined,
   });
 }

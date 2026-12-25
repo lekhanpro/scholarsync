@@ -8,15 +8,16 @@ export interface AuthenticatedRequest extends Request {
   };
 }
 
+export function getBearerToken(header?: string): string | undefined {
+  return /^Bearer\s+(\S+)$/i.exec(header || "")?.[1];
+}
+
 export async function requireAuth(
   req: AuthenticatedRequest,
   res: Response,
   next: NextFunction
 ) {
-  const header = req.headers.authorization || "";
-  const token = header.startsWith("Bearer ") ? header.slice(7) : undefined;
-
-  const user = await getUserFromToken(token);
+  const user = await getUserFromToken(getBearerToken(req.headers.authorization));
   if (!user) {
     res.status(401).json({ error: "Unauthorized" });
     return;

@@ -1,6 +1,5 @@
 import { Router } from "express";
-import { chat } from "../controllers/chatController.js";
-import { chatStream } from "../controllers/chatStreamController.js";
+import { chat, chatStream } from "../controllers/chatController.js";
 import { requireAuth } from "../middleware/auth.js";
 
 const router = Router();

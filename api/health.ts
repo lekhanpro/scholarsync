@@ -1,12 +1,13 @@
-import type { VercelRequest, VercelResponse } from "@vercel/node";
+import type { ApiRequest, ApiResponse } from "../server/src/serverless.js";
 
-export default function handler(_req: VercelRequest, res: VercelResponse) {
+export default function handler(req: ApiRequest, res: ApiResponse) {
   res.setHeader("Access-Control-Allow-Origin", "*");
   res.setHeader("Access-Control-Allow-Methods", "GET, OPTIONS");
   res.setHeader("Access-Control-Allow-Headers", "Content-Type");
 
-  if (_req.method === "OPTIONS") {
-    return res.status(200).end();
+  if (req.method === "OPTIONS") {
+    res.status(200).end();
+    return;
   }
 
   res.json({

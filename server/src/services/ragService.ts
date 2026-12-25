@@ -13,7 +13,9 @@ import {
   type ConversationMessage,
   type RetrievedSource,
 } from "./retrievalService.js";
-import { v4 as uuidv4 } from "uuid";
+import { randomUUID } from "crypto";
+import { HttpError } from "../lib/httpError.js";
+import type { ChatRequest } from "../lib/validation.js";
 
 export interface DocumentRecord {
   id: string;
@@ -31,6 +33,7 @@ export interface DocumentRecord {
 export interface ChatResponse {
   answer: string;
   sources: Array<{
+    document_id: string;
     filename: string;
     page_number: number;
     excerpt: string;
@@ -39,15 +42,60 @@ export interface ChatResponse {
   model: string;
 }
 
-export interface IngestJob {
-  id: string;
-  document_id: string;
-  user_id: string;
-  storage_path: string;
-  status: "queued" | "processing" | "completed" | "failed";
-  error_message?: string;
-  created_at: string;
-  updated_at: string;
+export interface ChatStream {
+  stream: AsyncIterable<string>;
+  sources: ChatResponse["sources"];
+  model: string;
+}
+
+const MAX_DOCS_PER_USER = parseInt(process.env.MAX_DOCS_PER_USER || "200", 10);
+
+/** Stores an uploaded PDF, then extracts, embeds and indexes its text. */
+export async function ingestPdf(
+  userId: string,
+  file?: { originalname: string; buffer: Buffer }
+): Promise<DocumentRecord> {
+  if (!file) throw new HttpError(400, "No file uploaded");
+  // Viewers accept leading bytes before the header, so look near the start.
+  if (!file.buffer.subarray(0, 1024).includes("%PDF-")) {
+    throw new HttpError(400, "The file is not a valid PDF");
+  }
+
+  const { count, error: countError } = await supabaseAdmin
+    .from("documents")
+    .select("id", { count: "exact", head: true })
+    .eq("user_id", userId);
+  if (countError) throw new Error(`Failed to count documents: ${countError.message}`);
+  if ((count ?? 0) >= MAX_DOCS_PER_USER) {
+    throw new HttpError(429, "Document limit reached");
+  }
+
+  const storagePath = `${userId}/${Date.now()}-${toStorageName(file.originalname)}`;
+  const bucket = supabaseAdmin.storage.from(STORAGE_BUCKET);
+  const { error: storageError } = await bucket.upload(storagePath, file.buffer, {
+    contentType: "application/pdf",
+    upsert: false,
+  });
+  if (storageError) throw new Error(`Failed to store file: ${storageError.message}`);
+
+  let document: DocumentRecord;
+  try {
+    document = await createDocumentRecord(userId, file.originalname, storagePath);
+  } catch (error) {
+    await bucket.remove([storagePath]);
+    throw error;
+  }
+
+  return processDocumentBuffer(document.id, userId, file.originalname, file.buffer);
+}
+
+/** Supabase Storage rejects keys with accents and most symbols. */
+export function toStorageName(originalName: string): string {
+  const ascii = originalName
+    .normalize("NFKD")
+    .replace(/[̀-ͯ]/g, "")
+    .replace(/[^a-zA-Z0-9._-]+/g, "_");
+  return ascii.slice(-120) || "document.pdf";
 }
 
 export async function createDocumentRecord(
@@ -55,7 +103,7 @@ export async function createDocumentRecord(
   originalName: string,
   storagePath?: string
 ): Promise<DocumentRecord> {
-  const docId = uuidv4();
+  const docId = randomUUID();
 
   const { data, error } = await supabaseAdmin
     .from("documents")
@@ -88,7 +136,7 @@ export async function processDocumentBuffer(
     const chunks = await buildDocumentChunks(parsed.pages, originalName);
 
     if (chunks.length === 0) {
-      throw new Error("No meaningful text chunks extracted from PDF");
+      throw new HttpError(422, "No readable text was found in this PDF");
     }
 
     await storeChunks(docId, userId, chunks);
@@ -111,12 +159,19 @@ export async function processDocumentBuffer(
     }
 
     return data as DocumentRecord;
-  } catch (error: any) {
+  } catch (error) {
+    // Chunks of a half-indexed document would still turn up in searches.
+    await supabaseAdmin
+      .from("document_chunks")
+      .delete()
+      .eq("document_id", docId)
+      .eq("user_id", userId);
     await supabaseAdmin
       .from("documents")
       .update({
         status: "error",
-        error_message: error.message,
+        error_message:
+          error instanceof HttpError ? error.message : "Processing failed. Please try again.",
       })
       .eq("id", docId)
       .eq("user_id", userId);
@@ -132,7 +187,7 @@ async function storeChunks(
   const embeddings = await generateEmbeddings(chunks.map((chunk) => chunk.content));
 
   const rows = chunks.map((chunk, index) => ({
-    id: uuidv4(),
+    id: randomUUID(),
     document_id: docId,
     user_id: userId,
     content: chunk.content,
@@ -154,9 +209,7 @@ async function storeChunks(
 
 export async function ragChat(
   userId: string,
-  query: string,
-  documentIds?: string[],
-  conversationHistory?: ConversationMessage[]
+  { query, documentIds, conversationHistory }: ChatRequest
 ): Promise<ChatResponse> {
   const retrieval = await prepareRetrievalContext(
     userId,
@@ -194,13 +247,8 @@ export async function ragChat(
 
 export async function ragChatStream(
   userId: string,
-  query: string,
-  documentIds?: string[],
-  conversationHistory?: ConversationMessage[]
-): Promise<{
-  stream: AsyncIterable<string>;
-  sourcesPromise: Promise<ChatResponse["sources"]>;
-}> {
+  { query, documentIds, conversationHistory }: ChatRequest
+): Promise<ChatStream> {
   const retrieval = await prepareRetrievalContext(
     userId,
     query,
@@ -209,11 +257,13 @@ export async function ragChatStream(
   );
 
   if (retrieval.sources.length === 0) {
+    const { answer, sources, model } = buildNoResultsResponse();
     return {
       stream: (async function* () {
-        yield buildNoResultsResponse().answer;
+        yield answer;
       })(),
-      sourcesPromise: Promise.resolve([]),
+      sources,
+      model,
     };
   }
 
@@ -230,29 +280,16 @@ export async function ragChatStream(
     stream: true,
   });
 
-  let resolveSources: ((sources: ChatResponse["sources"]) => void) | undefined;
-  let rejectSources: ((error: Error) => void) | undefined;
-  const sourcesPromise = new Promise<ChatResponse["sources"]>((resolve, reject) => {
-    resolveSources = resolve;
-    rejectSources = reject;
-  });
-
-  const stream = (async function* () {
-    try {
+  return {
+    stream: (async function* () {
       for await (const chunk of response) {
-        const token = chunk.choices[0]?.delta?.content || "";
-        if (!token) continue;
-        yield token;
+        const token = chunk.choices[0]?.delta?.content;
+        if (token) yield token;
       }
-
-      resolveSources?.(buildSourcesResponse(retrieval.sources));
-    } catch (error: any) {
-      rejectSources?.(error);
-      throw error;
-    }
-  })();
-
-  return { stream, sourcesPromise };
+    })(),
+    sources: buildSourcesResponse(retrieval.sources),
+    model: GROQ_MODEL,
+  };
 }
 
 function buildGroundedSystemPrompt(context: string): string {
@@ -278,19 +315,13 @@ function buildChatMessages(
     { role: "system", content: systemPrompt },
   ];
 
-  if (conversationHistory?.length) {
-    for (const message of conversationHistory.slice(-6)) {
-      if (message.role !== "user" && message.role !== "assistant") continue;
-      messages.push({ role: message.role, content: message.content });
-    }
-  }
-
-  messages.push({ role: "user", content: query });
+  messages.push(...(conversationHistory ?? []), { role: "user", content: query });
   return messages;
 }
 
 function buildSourcesResponse(sources: RetrievedSource[]): ChatResponse["sources"] {
   return sources.map((source) => ({
+    document_id: source.document_id,
     filename: source.filename,
     page_number: source.page_number,
     excerpt: source.excerpt,
@@ -319,22 +350,23 @@ export async function listDocuments(userId: string): Promise<DocumentRecord[]> {
 }
 
 export async function deleteDocument(userId: string, docId: string): Promise<void> {
-  const { data: doc } = await supabaseAdmin
-    .from("documents")
-    .select("storage_path")
-    .eq("id", docId)
-    .eq("user_id", userId)
-    .single();
-
-  const { error } = await supabaseAdmin
+  const { data, error } = await supabaseAdmin
     .from("documents")
     .delete()
     .eq("id", docId)
-    .eq("user_id", userId);
+    .eq("user_id", userId)
+    .select("storage_path");
   if (error) throw new Error(`Failed to delete document: ${error.message}`);
+  if (!data?.length) throw new HttpError(404, "Document not found");
 
-  if (doc?.storage_path) {
-    await supabaseAdmin.storage.from(STORAGE_BUCKET).remove([doc.storage_path]);
+  const storagePath = data[0].storage_path;
+  if (storagePath) {
+    const { error: storageError } = await supabaseAdmin.storage
+      .from(STORAGE_BUCKET)
+      .remove([storagePath]);
+    if (storageError) {
+      console.error(`[Delete] File left in storage for ${docId}: ${storageError.message}`);
+    }
   }
 }
 
@@ -347,11 +379,10 @@ export async function getSignedDocumentUrl(
     .select("storage_path")
     .eq("id", docId)
     .eq("user_id", userId)
-    .single();
+    .maybeSingle();
 
-  if (error || !doc?.storage_path) {
-    throw new Error("Document not found");
-  }
+  if (error) throw new Error(`Failed to load document: ${error.message}`);
+  if (!doc?.storage_path) throw new HttpError(404, "Document not found");
 
   const { data, error: urlError } = await supabaseAdmin.storage
     .from(STORAGE_BUCKET)
