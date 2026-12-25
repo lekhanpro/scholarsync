@@ -2,11 +2,11 @@ import { motion } from "framer-motion";
 import ReactMarkdown from "react-markdown";
 import { Bot, User } from "lucide-react";
 import SourceBadge from "./SourceBadge";
-import type { ChatMessage as ChatMessageType } from "../types";
+import type { ChatMessage as ChatMessageType, Source } from "../types";
 
 interface ChatMessageProps {
   message: ChatMessageType;
-  onOpenSource?: (filename: string, page: number) => void;
+  onOpenSource?: (source: Source) => void;
 }
 
 export default function ChatMessage({ message, onOpenSource }: ChatMessageProps) {
@@ -20,11 +20,11 @@ export default function ChatMessage({ message, onOpenSource }: ChatMessageProps)
           <Bot className="w-5 h-5 text-white" />
         </div>
       )}
-      <div className={`max-w-[75%] ${isUser
+      <div className={`min-w-0 max-w-[85%] sm:max-w-[75%] break-words ${isUser
         ? "bg-gradient-to-br from-violet-600/80 to-indigo-600/80 border border-violet-500/30"
         : "glass-card"} rounded-2xl px-5 py-4`}>
         {isUser ? (
-          <p className="text-white text-sm leading-relaxed">{message.content}</p>
+          <p className="text-white text-sm leading-relaxed whitespace-pre-wrap">{message.content}</p>
         ) : (
           <div className="chat-markdown text-sm text-gray-200 leading-relaxed">
             <ReactMarkdown>{message.content}</ReactMarkdown>

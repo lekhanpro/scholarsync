@@ -7,13 +7,19 @@ export function useFileUpload() {
   const [documents, setDocuments] = useState<Document[]>([]);
   const [uploading, setUploading] = useState<Map<string, boolean>>(new Map());
   const [errors, setErrors] = useState<Map<string, string>>(new Map());
+  const [loadError, setLoadError] = useState<string | null>(null);
+
+  const reportError = useCallback((name: string, message: string) => {
+    setErrors((prev) => new Map(prev).set(name, message));
+  }, []);
 
   const fetchDocuments = useCallback(async () => {
     try {
       const docs = await getDocuments();
       setDocuments(docs);
-    } catch (err) {
-      console.error("Failed to fetch documents:", err);
+      setLoadError(null);
+    } catch (err: any) {
+      setLoadError(err.message);
     }
   }, []);
 
@@ -28,10 +34,6 @@ export function useFileUpload() {
 
   const upload = useCallback(async (files: File[]) => {
     for (const file of files) {
-      if (file.type !== "application/pdf") {
-        setErrors((prev) => new Map(prev).set(file.name, "Only PDF files are accepted"));
-        continue;
-      }
       setUploading((prev) => new Map(prev).set(file.name, true));
       setErrors((prev) => { const next = new Map(prev); next.delete(file.name); return next; });
       try {
@@ -39,22 +41,24 @@ export function useFileUpload() {
         setDocuments((prev) => [result.document, ...prev]);
         capture("document_upload_client", { file_name: file.name, file_size: file.size });
       } catch (err: any) {
-        setErrors((prev) => new Map(prev).set(file.name, err.message));
+        reportError(file.name, err.message);
+        // A file that was stored but could not be indexed is listed as failed.
+        fetchDocuments();
       } finally {
         setUploading((prev) => { const next = new Map(prev); next.delete(file.name); return next; });
       }
     }
-  }, []);
+  }, [fetchDocuments, reportError]);
 
-  const removeDocument = useCallback(async (id: string) => {
+  const removeDocument = useCallback(async (id: string, name: string) => {
     try {
       await deleteDocument(id);
       setDocuments((prev) => prev.filter((d) => d.id !== id));
       capture("document_delete_client", { document_id: id });
     } catch (err: any) {
-      console.error("Failed to delete:", err.message);
+      reportError(name, err.message);
     }
-  }, []);
+  }, [reportError]);
 
-  return { documents, uploading, errors, upload, removeDocument, fetchDocuments, getDocumentUrl };
+  return { documents, uploading, errors, loadError, reportError, upload, removeDocument, fetchDocuments, getDocumentUrl };
 }

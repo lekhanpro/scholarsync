@@ -16,9 +16,12 @@ export function useChat() {
     };
     setMessages((prev) => [...prev, userMessage]);
     setIsLoading(true);
+    const assistantId = `msg-${++messageCounter}`;
     try {
-      const history = messages.slice(-6).map((m) => ({ role: m.role, content: m.content }));
-      const assistantId = `msg-${++messageCounter}`;
+      const history = messages
+        .filter((m) => m.content && !m.failed)
+        .slice(-6)
+        .map((m) => ({ role: m.role, content: m.content }));
       const assistantMessage: ChatMessage = {
         id: assistantId, role: "assistant", content: "", timestamp: new Date(),
       };
@@ -43,16 +46,17 @@ export function useChat() {
           );
         }
       );
-      capture("chat_completed", {
-        document_ids: documentIds?.length || 0,
-        tokens_received: 1,
-      });
+      capture("chat_completed", { document_ids: documentIds?.length || 0 });
     } catch (err: any) {
       const errorMessage: ChatMessage = {
         id: `msg-${++messageCounter}`, role: "assistant",
-        content: `Error: ${err.message}. Please try again.`, timestamp: new Date(),
+        content: `**Something went wrong.** ${err.message}`, timestamp: new Date(), failed: true,
       };
-      setMessages((prev) => [...prev, errorMessage]);
+      // Keep a partly streamed answer; drop the bubble if nothing arrived.
+      setMessages((prev) => [
+        ...prev.filter((m) => m.id !== assistantId || m.content),
+        errorMessage,
+      ]);
     } finally {
       setIsLoading(false);
     }

@@ -17,18 +17,15 @@ export interface ChatMessage {
   content: string;
   sources?: Source[];
   model?: string;
+  /** An error notice rather than an answer; never sent back as history. */
+  failed?: boolean;
   timestamp: Date;
 }
 
 export interface Source {
+  document_id?: string;
   filename: string;
   page_number: number;
   excerpt: string;
   similarity: number;
-}
-
-export interface ChatResponse {
-  answer: string;
-  sources: Source[];
-  model: string;
 }

@@ -9,7 +9,8 @@ interface FileUploadProps {
   uploading: Map<string, boolean>;
   errors: Map<string, string>;
   onUpload: (files: File[]) => void;
-  onDelete: (id: string) => void;
+  onReject: (name: string, reason: string) => void;
+  onDelete: (id: string, name: string) => void;
   selectedIds: string[];
   onToggleSelect: (id: string) => void;
   onPreview: (id: string, page?: number) => void;
@@ -20,6 +21,7 @@ export default function FileUpload({
   uploading,
   errors,
   onUpload,
+  onReject,
   onDelete,
   selectedIds,
   onToggleSelect,
@@ -28,6 +30,8 @@ export default function FileUpload({
   const onDrop = useCallback((acceptedFiles: File[]) => { onUpload(acceptedFiles); }, [onUpload]);
   const { getRootProps, getInputProps, isDragActive } = useDropzone({
     onDrop, accept: { "application/pdf": [".pdf"] }, maxSize: 50 * 1024 * 1024,
+    onDropRejected: (rejections) => rejections.forEach(({ file, errors: [error] }) =>
+      onReject(file.name, error.code === "file-too-large" ? "File size must be under 50MB" : "Only PDF files are accepted")),
   });
 
   const statusIcon = (status: Document["status"]) => {
@@ -70,7 +74,7 @@ export default function FileUpload({
           <motion.div key={`err-${name}`} initial={{ opacity: 0, height: 0 }} animate={{ opacity: 1, height: "auto" }}
             exit={{ opacity: 0, height: 0 }} className="rounded-xl px-4 py-3 bg-red-500/10 border border-red-500/20 flex items-start gap-3">
             <XCircle className="w-4 h-4 text-red-400 flex-shrink-0 mt-0.5" />
-            <div><p className="text-sm text-red-300 font-medium">{name}</p><p className="text-xs text-red-400/60">{error}</p></div>
+            <div className="min-w-0"><p className="text-sm text-red-300 font-medium break-words">{name}</p><p className="text-xs text-red-300/80">{error}</p></div>
           </motion.div>
         ))}
       </AnimatePresence>
@@ -83,6 +87,7 @@ export default function FileUpload({
               className="glass-card glass-card-hover rounded-xl px-4 py-3 flex items-center gap-3 group transition-all">
               <input
                 type="checkbox"
+                aria-label={`Search in ${doc.original_name}`}
                 checked={selectedIds.includes(doc.id)}
                 onChange={() => onToggleSelect(doc.id)}
                 className="accent-violet-500"
@@ -99,13 +104,15 @@ export default function FileUpload({
               </div>
               <button
                 onClick={(e) => { e.stopPropagation(); onPreview(doc.id, 1); }}
-                className="opacity-0 group-hover:opacity-100 transition-opacity px-2 py-1 rounded-lg bg-white/5 text-[10px] text-white/50 hover:text-white/80"
+                aria-label={`Preview ${doc.original_name}`}
+                className="hover-reveal transition-opacity px-2 py-1 rounded-lg bg-white/5 text-[10px] text-white/50 hover:text-white/80"
               >
                 Preview
               </button>
               {statusIcon(doc.status)}
-              <button onClick={(e) => { e.stopPropagation(); onDelete(doc.id); }}
-                className="opacity-0 group-hover:opacity-100 transition-opacity p-1.5 rounded-lg hover:bg-red-500/10">
+              <button onClick={(e) => { e.stopPropagation(); onDelete(doc.id, doc.original_name); }}
+                aria-label={`Delete ${doc.original_name}`}
+                className="hover-reveal transition-opacity p-1.5 rounded-lg hover:bg-red-500/10">
                 <Trash2 className="w-3.5 h-3.5 text-red-400/60" />
               </button>
             </motion.div>
