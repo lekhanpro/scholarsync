@@ -12,9 +12,7 @@ Thanks for your interest in contributing to ScholarSync! This document provides 
    ```
 3. **Install dependencies:**
    ```bash
-   npm install
-   cd client && npm install && cd ..
-   cd server && npm install && cd ..
+   npm run install:all
    ```
 4. **Set up environment variables** — see the [README](README.md) for details.
 5. **Create a branch** for your changes:
@@ -57,10 +55,9 @@ Prefixes: `feat`, `fix`, `docs`, `refactor`, `test`, `chore`, `style`.
 
 1. Keep PRs focused — one feature or fix per PR.
 2. Update the README if your change affects setup or usage.
-3. Make sure the project builds without errors:
+3. Make sure the project passes its checks:
    ```bash
-   cd client && npx tsc --noEmit && cd ..
-   cd server && npx tsc --noEmit && cd ..
+   npm run typecheck && npm test && npm run build
    ```
 4. Write a clear PR description explaining **what** and **why**.
 5. Link any related issues.
