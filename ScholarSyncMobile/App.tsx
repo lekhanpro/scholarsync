@@ -116,14 +116,18 @@ function MainScreen() {
   const [query, setQuery] = useState('');
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [sending, setSending] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
   const readyDocs = useMemo(() => documents.filter((d) => d.status === 'ready'), [documents]);
 
   const refresh = async () => {
     setLoadingDocs(true);
+    setError(null);
     try {
       const docs = await fetchDocuments();
       setDocuments(docs);
+    } catch (err: any) {
+      setError(err.message);
     } finally {
       setLoadingDocs(false);
     }
@@ -134,14 +138,28 @@ function MainScreen() {
   }, []);
 
   const upload = async () => {
-    const result = await DocumentPicker.pickSingle({ type: [DocumentPicker.types.pdf] });
-    await uploadPdf(result);
-    await refresh();
+    try {
+      const result = await DocumentPicker.pickSingle({ type: [DocumentPicker.types.pdf] });
+      await uploadPdf(result);
+      await refresh();
+    } catch (err: any) {
+      if (!DocumentPicker.isCancel(err)) setError(err.message);
+    }
+  };
+
+  const remove = async (id: string) => {
+    try {
+      await deleteDocument(id);
+      await refresh();
+    } catch (err: any) {
+      setError(err.message);
+    }
   };
 
   const sendChat = async () => {
     if (!query.trim() || sending) return;
     setSending(true);
+    setError(null);
     const userMsg: ChatMessage = { role: 'user', content: query.trim() };
     setMessages((prev) => [...prev, userMsg]);
     try {
@@ -150,8 +168,10 @@ function MainScreen() {
         ...prev,
         { role: 'assistant', content: response.answer, sources: response.sources },
       ]);
-    } finally {
       setQuery('');
+    } catch (err: any) {
+      setError(err.message);
+    } finally {
       setSending(false);
     }
   };
@@ -175,6 +195,8 @@ function MainScreen() {
         </TouchableOpacity>
       </View>
 
+      {error && <Text style={styles.error}>{error}</Text>}
+
       <FlatList
         data={documents}
         keyExtractor={(item) => item.id}
@@ -182,7 +204,7 @@ function MainScreen() {
           <View style={styles.docRow}>
             <Text style={styles.docName}>{item.original_name}</Text>
             <Text style={styles.docMeta}>{item.status}</Text>
-            <TouchableOpacity onPress={() => deleteDocument(item.id)}>
+            <TouchableOpacity onPress={() => remove(item.id)}>
               <Text style={styles.link}>Delete</Text>
             </TouchableOpacity>
           </View>
