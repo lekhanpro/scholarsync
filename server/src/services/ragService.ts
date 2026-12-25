@@ -89,6 +89,15 @@ export async function ingestPdf(
   return processDocumentBuffer(document.id, userId, file.originalname, file.buffer);
 }
 
+/**
+ * Storage is accessed with the service role, so a row must never lead to
+ * another user's file, even if its path was changed outside this server.
+ */
+function ownsStoragePath(userId: string, storagePath?: string | null): storagePath is string {
+  const parts = storagePath?.split("/") ?? [];
+  return parts.length === 2 && parts[0] === userId;
+}
+
 /** Supabase Storage rejects keys with accents and most symbols. */
 export function toStorageName(originalName: string): string {
   const ascii = originalName
@@ -360,7 +369,7 @@ export async function deleteDocument(userId: string, docId: string): Promise<voi
   if (!data?.length) throw new HttpError(404, "Document not found");
 
   const storagePath = data[0].storage_path;
-  if (storagePath) {
+  if (ownsStoragePath(userId, storagePath)) {
     const { error: storageError } = await supabaseAdmin.storage
       .from(STORAGE_BUCKET)
       .remove([storagePath]);
@@ -382,7 +391,7 @@ export async function getSignedDocumentUrl(
     .maybeSingle();
 
   if (error) throw new Error(`Failed to load document: ${error.message}`);
-  if (!doc?.storage_path) throw new HttpError(404, "Document not found");
+  if (!doc || !ownsStoragePath(userId, doc.storage_path)) throw new HttpError(404, "Document not found");
 
   const { data, error: urlError } = await supabaseAdmin.storage
     .from(STORAGE_BUCKET)

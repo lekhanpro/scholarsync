@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import type { Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import test, { after, before } from "node:test";
-import { ALICE, startFakeBackend } from "./helpers/fakeBackend.ts";
+import { ALICE, BOB, startFakeBackend } from "./helpers/fakeBackend.ts";
 import { textPdf } from "./helpers/pdf.ts";
 
 const POINTERS =
@@ -102,6 +102,14 @@ test("upload, search with page citations, preview and delete", async () => {
   assert.equal((await api(`/documents/${document.id}`, { method: "DELETE" }, "bob-token")).status, 404);
 
   assert.equal((await api(`/documents/${document.id}/url`)).status, 200);
+
+  // A row pointing at someone else's file gives no access to it.
+  const row = backend.table("documents")[0];
+  const ownPath = row.storage_path;
+  row.storage_path = `${BOB.id}/1-private.pdf`;
+  assert.equal((await api(`/documents/${document.id}/url`)).status, 404);
+  row.storage_path = ownPath;
+
   assert.equal((await api(`/documents/${document.id}`, { method: "DELETE" })).status, 200);
   assert.equal(backend.files.size, 0);
   assert.equal(backend.table("document_chunks").length, 0);
